@@ -86,6 +86,15 @@ def test_impossible_pairs_and_rectangular_boards():
     np.testing.assert_array_equal(result.coordinates, truth)
 
 
+def test_growth_survives_a_slot_where_every_candidate_is_impossible():
+    # Pieces 0-2 in a row; piece 3 can't sit next to anything (all -inf, e.g. tab against tab), so every open slot
+    # scores -inf for it. Unfloored, strongest_pair finds no finite placement and raises.
+    scores = np.full((4, 4, 4), -np.inf)
+    scores[0, 0, 1] = scores[2, 1, 0] = scores[0, 1, 2] = scores[2, 2, 1] = 8.0
+    result = shrink_frame(scores, rows=2, cols=2, polish=False)
+    assert_permutation(result, 4)
+
+
 @pytest.mark.parametrize("relation, shape", [(RIGHT, (1, 2)), (BELOW, (2, 1))])
 def test_swap_polish_reads_joins_in_the_right_direction(relation, shape):
     # scores[relation, a, b] is "b sits right of / below a". Only 0 -> 1 fits; 1 -> 0 is a poor join, so a polish

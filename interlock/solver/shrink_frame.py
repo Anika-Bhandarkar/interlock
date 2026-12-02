@@ -181,7 +181,7 @@ def shrink_frame(
     scores = prepare_scores(logits)
     num_pieces = scores.shape[1]
     rows, cols = board_shape(num_pieces, rows, cols)
-    growth = growth or strongest_pair(logits)
+    growth = growth or strongest_pair(scores)  # floored scores: raw -inf can leave strongest_pair no finite slot
     coords = growth.coordinates.copy()
     occupied = {tuple(int(v) for v in point): piece for piece, point in enumerate(coords)}
 

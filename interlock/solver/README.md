@@ -29,7 +29,7 @@ best score alone, which is what `strongest_pair` does.
   `artifacts/shrink_compare/` (written by `scripts/compare_shrink.py`).
 - `flat_even`: the 100 studio images (val 100-199), with 16-169 pieces (14x16, 32x25, 13x36, 7x49, 7x64,
   9x100, 8x121, 10x169).
-- `uneven_outline`: the 12 cached jigsaw puzzles (16-169 pieces).
+- `uneven_outline`: the same 100 images as jigsaw cuts with uneven outlines (same piece counts).
 - Metrics come from `aligned_metrics`: **solved** = every piece in the right place; **placed right** = mean
   fraction of pieces in the right place.
 - Results are deterministic. Re-running gives the same numbers.
@@ -69,11 +69,27 @@ By puzzle size (solved / placed right, with polish):
 | 121 | 8 | 0 / 69.2% | 3 / 77.5% | 3 / 84.6% | 4 / 89.0% | 5 / 89.4% |
 | 169 | 10 | 1 / 63.9% | 5 / 76.5% | 6 / 79.8% | 6 / 82.8% | 4 / 75.0% |
 
-### Results: uneven_outline, 12 puzzles
+### Results: uneven_outline, 100 puzzles
 
-Every weight from 0 to 2.0 solves all 12 with the polish. Without it, 0 and 0.1 each miss one puzzle, and 0.25 and
-above solve all 12. Best score only (10^6) solves 8/12, and shrink_frame solves 9/12. The jigsaw shape filter
-already removes most wrong candidates, so the weighting matters much less here than on flat cuts.
+| `SCORE_WEIGHT` | solved (polish) | placed right (polish) | solved (no polish) | placed right (no polish) |
+| --- | --- | --- | --- | --- |
+| 0 (margin only) | **91** | 95.7% | 87 | 95.6% |
+| 0.1 | **91** | 95.8% | 87 | 95.6% |
+| 0.25 | 90 | **96.0%** | 87 | 95.9% |
+| 0.5 (previous default) | 89 | **96.0%** | 87 | 95.8% |
+| 0.75 | 88 | 95.3% | 87 | 95.1% |
+| **1.0 (default)** | 90 | 95.4% | **90** | 95.4% |
+| 1.5 | 87 | 94.8% | 87 | 94.8% |
+| 2.0 | 84 | 94.3% | 84 | 94.2% |
+| 10^6 (best score only) | 71 | 88.1% | 63 | 86.8% |
+| *shrink_frame, for reference* | 70 | 88.5% | 63 | 87.0% |
+
+Any weight from 0 to 1.0 solves 88-91. The jigsaw shape filter already removes most wrong candidates, so the margin
+alone is nearly enough and the weight matters much less than on flat cuts. Ranking by best score alone does far worse
+(71), as on flat cuts.
+
+Before the fix in `shrink_frame` (it now passes floored scores to `strongest_pair`), shrink_frame crashed on 10 of
+these 100 puzzles. Raw `-inf` scores for joins that can't fit could leave `strongest_pair` no finite slot.
 
 ### Takeaways
 
@@ -87,10 +103,11 @@ already removes most wrong candidates, so the weighting matters much less here t
 - **Larger puzzles want a larger weight.** For 100+ pieces, 1.0-1.5 do better than 0.5 (e.g. 121 pieces: 89% vs
   85% placed right). On 16-25 pieces the weight hardly matters, and shrink_frame already solves them. With more
   pieces there are more lookalike runners-up, so the margin gets noisier and the absolute score is worth more.
-- **Bounded growth does better than shrink_frame as puzzles get bigger.** The two tie up to 49 pieces. At 100-169
-  pieces shrink_frame falls to 64-82% placed right, while bounded growth at 0.5-1.0 keeps 80-90%.
-- **The swap polish adds about 2 solved puzzles out of 100** at every weight. It cleans up after growth but can't
-  make up for poor growth.
+- **Bounded growth does better than shrink_frame as puzzles get bigger.** On flat cuts the two tie up to 49 pieces.
+  At 100-169 pieces shrink_frame falls to 64-82% placed right, while bounded growth at 0.5-1.0 keeps 80-90%. On
+  jigsaw cuts the gap is wider: 90 vs 70 solved.
+- **The swap polish adds 0-4 solved puzzles out of 100** for bounded growth (about 2 on flat cuts). It adds more
+  for shrink_frame (4 flat, 7 jigsaw). It cleans up after growth but can't make up for poor growth.
 
 ### Reproducing
 
@@ -104,7 +121,7 @@ from interlock.solver.updaters import puzzle_shape
 
 for weight in (0.0, 0.25, 0.5, 1.0, 2.0, 1e6):
     metrics = []
-    for path in sorted(glob.glob("artifacts/shrink_compare/27ba0f5a5d9d-flat_even-*.npz")):
+    for path in sorted(glob.glob("artifacts/shrink_compare/27ba0f5a5d9d-flat_even-*.npz")):  # or uneven_outline
         with np.load(path) as cached:
             logits, positions = cached["logits"], cached["positions"]
         grid, _ = solve_bounded(logits, *puzzle_shape(positions), score_weight=weight)
@@ -112,7 +129,7 @@ for weight in (0.0, 0.25, 0.5, 1.0, 2.0, 1e6):
     print(weight, sum(m["perfect"] for m in metrics), np.mean([m["direct"] for m in metrics]))
 ```
 
-Run `scripts/compare_shrink.py --count 100 --categories flat_even` first to fill the score cache. That needs at
+Run `scripts/compare_shrink.py --count 100 --categories flat_even uneven_outline` first to fill the score cache. That needs at
 least 200 preprocessed val images.
 
 ## Open questions for the next iteration

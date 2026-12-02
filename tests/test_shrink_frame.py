@@ -2,7 +2,8 @@ import numpy as np
 import pytest
 
 from interlock.data_collection.pairs import OFFSETS
-from interlock.solver.shrink_frame import board_shape, shrink_frame
+from interlock.data_collection.pairs import BELOW, RIGHT
+from interlock.solver.shrink_frame import board_score, board_shape, shrink_frame, swap_polish
 from interlock.solver.strongest_pair import FreeAssembly
 
 
@@ -83,6 +84,20 @@ def test_impossible_pairs_and_rectangular_boards():
     result = shrink_frame(scores, rows=2, cols=3)
     assert_permutation(result, 6)
     np.testing.assert_array_equal(result.coordinates, truth)
+
+
+@pytest.mark.parametrize("relation, shape", [(RIGHT, (1, 2)), (BELOW, (2, 1))])
+def test_swap_polish_reads_joins_in_the_right_direction(relation, shape):
+    # scores[relation, a, b] is "b sits right of / below a". Only 0 -> 1 fits; 1 -> 0 is a poor join, so a polish
+    # that read the pair backwards would swap the correct board and leave the reversed one.
+    scores = np.full((4, 2, 2), -5.0)
+    scores[relation, 0, 1] = 8.0
+    correct, reversed_ = np.array([0, 1]).reshape(shape), np.array([1, 0]).reshape(shape)
+    assert board_score(scores, correct) == 8.0 and board_score(scores, reversed_) == -5.0
+    assert swap_polish(scores, correct) == []
+    passes = swap_polish(scores, reversed_)
+    assert len(passes) == 1
+    np.testing.assert_array_equal(passes[-1][0], correct)
 
 
 @pytest.mark.parametrize("args", [(10, None, None), (9, 2, None), (9, 2, 4)])

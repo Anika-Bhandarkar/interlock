@@ -1,6 +1,7 @@
 import numpy as np
 
 from interlock.data_collection.pairs import OFFSETS
+from interlock.solver import bounded_growth as bounded_growth_module
 from interlock.solver.bounded_growth import bounded_growth, priority, solve_bounded
 
 
@@ -38,12 +39,25 @@ def test_bounded_growth_solves_a_clean_board_and_a_rectangle():
         np.testing.assert_array_equal(grid, np.arange(rows * cols).reshape(rows, cols))
 
 
-def test_bound_stops_a_strong_false_join_from_sprawling():
+def test_bound_stops_a_strong_false_join_from_sprawling(monkeypatch):
     scores, truth = perfect_scores(3, 3)
-    # piece 2 (top-right) strongly but wrongly "fits" right of piece 8 (bottom-right): unbounded growth could
-    # put it in a 4th column; bounded growth can't, and the true layout still wins.
-    scores[0, 8, 2] = scores[2, 2, 8] = 7.5
-    grid, growth = solve_bounded(scores)
-    span = growth.coordinates.max(axis=0) - growth.coordinates.min(axis=0) + 1
-    assert tuple(span) == (3, 3)
+    scores[0, 0, 1] = scores[2, 1, 0] = 10.0  # seed on the true top-left pair
+    # piece 5 (middle-right) "fits" right of piece 2 (top-right) better than any true join. Once the top row is
+    # placed, the most clear-cut open slot is the one right of piece 2, outside the 3-wide board.
+    scores[0, 2, 5] = scores[2, 5, 2] = 9.0
+
+    # Without the bound (a board as big as the piece count in both directions), growth takes it and sprawls.
+    with monkeypatch.context() as patch:
+        patch.setattr(bounded_growth_module, "board_shape", lambda num_pieces, rows, cols: (num_pieces, num_pieces))
+        unbounded = bounded_growth(scores)
+    assert unbounded.coordinates[5, 0] - unbounded.coordinates[2, 0] == 1  # placed right of piece 2
+    assert tuple(span(unbounded)) == (4, 3)
+
+    # With it, that slot is closed, piece 5 waits for its true slot, and the board solves without the polish.
+    grid, growth = solve_bounded(scores, polish=False)
+    assert tuple(span(growth)) == (3, 3)
     np.testing.assert_array_equal(grid, np.arange(9).reshape(3, 3))
+
+
+def span(growth):
+    return growth.coordinates.max(axis=0) - growth.coordinates.min(axis=0) + 1

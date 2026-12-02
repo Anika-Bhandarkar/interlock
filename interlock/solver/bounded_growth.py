@@ -21,7 +21,7 @@ from interlock.data_collection.pairs import OFFSETS
 from interlock.solver.shrink_frame import board_shape, prepare_scores, slot_scores, swap_polish
 from interlock.solver.strongest_pair import FreeAssembly
 
-SCORE_WEIGHT = 0.5  # 0.25-1.0 all beat anchoring on 40 straight-edge puzzles; 0.5 solved the most (35/40)
+SCORE_WEIGHT = 1.0  # 0.5-1.5 all solve 82-84 of 100 flat_even puzzles; 1.0 ties for most (84). See README.md
 
 
 def priority(means: np.ndarray, score_weight: float = SCORE_WEIGHT) -> tuple[float, int]:

@@ -47,12 +47,16 @@ class PuzzleDataset(Dataset):
 
     Seed rule (same as the onboarding notebook): puzzle i is cut with seed i + seed_offset, so seed_offset=0
     always gives the same puzzles. PairDataset changes the offset every epoch to get new tab shapes.
+    square=True cuts plain square pieces (see cutting.cut).
     """
 
-    def __init__(self, rows: list[dict], processed_dir: Path = PROCESSED_DIR, seed_offset: int = 0):
+    def __init__(
+        self, rows: list[dict], processed_dir: Path = PROCESSED_DIR, seed_offset: int = 0, square: bool = False
+    ):
         self.rows = rows
         self.processed_dir = Path(processed_dir)
         self.seed_offset = seed_offset
+        self.square = square
 
     def __len__(self) -> int:
         return len(self.rows)
@@ -61,7 +65,7 @@ class PuzzleDataset(Dataset):
         return np.array(Image.open(self.processed_dir / self.rows[index]["path"]).convert("RGB"))
 
     def __getitem__(self, index: int) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
-        return cut(self.load_image(index), seed=index + self.seed_offset)
+        return cut(self.load_image(index), seed=index + self.seed_offset, square=self.square)
 
 
 class PairDataset(Dataset):

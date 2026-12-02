@@ -7,7 +7,7 @@ positions. `strongest_pair` uses no board size; the others are given `rows x col
 | --- | --- |
 | `updaters.py` | Grid solvers (stages 2-4 from the team plan) and placement metrics. |
 | `strongest_pair.py` | Free growth on an open lattice, highest-scoring join first, with no boundary. |
-| `shrink_frame.py` | `strongest_pair` growth, then a frame that closes in to `rows x cols` (evicting and re-placing the pieces on the weakest side each step), then an optional swap polish. |
+| `shrink_frame.py` | `strongest_pair` growth, then a frame that closes in to `rows x cols` (evicting and re-placing the pieces on the weakest side each step, possibly displacing weaker pieces), then an optional swap polish. |
 | `bounded_growth.py` | Growth that never lets the bounding box exceed `rows x cols`, clearest placement first, then swap polish. |
 
 ## Bounded growth: margin vs. score weighting
@@ -47,13 +47,13 @@ best score alone, which is what `strongest_pair` does.
 | 1.5 | 83 | 93.6% | 80 | 93.2% |
 | 2.0 | 80 | 93.3% | 78 | 92.9% |
 | 10^6 (best score only) | 71 | 90.6% | 68 | 89.3% |
-| *shrink_frame, for reference* | 73 | 90.9% | 69 | 89.5% |
+| *shrink_frame, for reference* | 74 | 91.3% | 71 | 89.9% |
 
 How the weights did on the images used for tuning vs. the rest (solved, with polish):
 
 | | 0.25 | 0.5 | 0.75 | 1.0 | 1.5 | shrink_frame |
 | --- | --- | --- | --- | --- | --- | --- |
-| images 1-40 (tuning set) | 34 | **35** | **35** | **35** | 33 | 30 |
+| images 1-40 (tuning set) | 34 | **35** | **35** | **35** | 33 | 31 |
 | images 41-100 (held out) | 45 | 47 | 49 | 49 | **50** | 43 |
 
 By puzzle size (solved / placed right, with polish):
@@ -62,12 +62,12 @@ By puzzle size (solved / placed right, with polish):
 | --- | --- | --- | --- | --- | --- | --- |
 | 16 | 14 | 14 / 100% | 13 / 98.2% | 13 / 98.2% | 14 / 100% | 14 / 100% |
 | 25 | 32 | 32 / 100% | 31 / 98.5% | 31 / 98.8% | 31 / 98.8% | 30 / 96.9% |
-| 36 | 13 | 11 / 96.6% | 11 / 98.5% | 11 / 98.5% | 11 / 95.1% | 11 / 95.1% |
+| 36 | 13 | 11 / 98.5% | 11 / 98.5% | 11 / 98.5% | 11 / 95.1% | 11 / 95.1% |
 | 49 | 7 | 7 / 100% | 7 / 100% | 7 / 100% | 7 / 100% | 7 / 100% |
-| 64 | 7 | 5 / 86.6% | 5 / 85.0% | 5 / 90.6% | 5 / 90.0% | 5 / 91.5% |
-| 100 | 9 | 3 / 81.7% | 4 / 85.7% | 6 / 89.0% | 6 / 90.1% | 7 / 91.2% |
-| 121 | 8 | 0 / 69.2% | 3 / 77.5% | 3 / 84.6% | 4 / 89.0% | 5 / 89.4% |
-| 169 | 10 | 1 / 63.9% | 5 / 76.5% | 6 / 79.8% | 6 / 82.8% | 4 / 75.0% |
+| 64 | 7 | 5 / 86.4% | 5 / 85.0% | 5 / 90.6% | 5 / 90.0% | 5 / 91.5% |
+| 100 | 9 | 4 / 81.8% | 4 / 85.7% | 6 / 89.0% | 6 / 90.1% | 7 / 91.2% |
+| 121 | 8 | 0 / 69.8% | 3 / 77.5% | 3 / 84.6% | 4 / 89.0% | 5 / 89.4% |
+| 169 | 10 | 1 / 65.0% | 5 / 76.5% | 6 / 79.8% | 6 / 82.8% | 4 / 75.0% |
 
 ### Results: uneven_outline, 100 puzzles
 
@@ -82,7 +82,7 @@ By puzzle size (solved / placed right, with polish):
 | 1.5 | 87 | 94.8% | 87 | 94.8% |
 | 2.0 | 84 | 94.3% | 84 | 94.2% |
 | 10^6 (best score only) | 71 | 88.1% | 63 | 86.8% |
-| *shrink_frame, for reference* | 70 | 88.5% | 63 | 87.0% |
+| *shrink_frame, for reference* | 72 | 88.7% | 64 | 87.8% |
 
 Any weight from 0 to 1.0 solves 88-91. The jigsaw shape filter already removes most wrong candidates, so the margin
 alone is nearly enough and the weight matters much less than on flat cuts. Ranking by best score alone does far worse
@@ -104,10 +104,10 @@ these 100 puzzles. Raw `-inf` scores for joins that can't fit could leave `stron
   85% placed right). On 16-25 pieces the weight hardly matters, and shrink_frame already solves them. With more
   pieces there are more lookalike runners-up, so the margin gets noisier and the absolute score is worth more.
 - **Bounded growth does better than shrink_frame as puzzles get bigger.** On flat cuts the two tie up to 49 pieces.
-  At 100-169 pieces shrink_frame falls to 64-82% placed right, while bounded growth at 0.5-1.0 keeps 80-90%. On
-  jigsaw cuts the gap is wider: 90 vs 70 solved.
+  At 100-169 pieces shrink_frame falls to 65-82% placed right, while bounded growth at 0.5-1.0 keeps 80-90%. On
+  jigsaw cuts the gap is wider: 90 vs 72 solved.
 - **The swap polish adds 0-4 solved puzzles out of 100** for bounded growth (about 2 on flat cuts). It adds more
-  for shrink_frame (4 flat, 7 jigsaw). It cleans up after growth but can't make up for poor growth.
+  for shrink_frame (3 flat, 8 jigsaw). It cleans up after growth but can't make up for poor growth.
 
 ### Reproducing
 
@@ -132,12 +132,29 @@ for weight in (0.0, 0.25, 0.5, 1.0, 2.0, 1e6):
 Run `scripts/compare_shrink.py --count 100 --categories flat_even uneven_outline` first to fill the score cache. That needs at
 least 200 preprocessed val images.
 
+## Shrink frame: re-placing into occupied cells
+
+Originally an evicted piece could only go into an empty cell inside the frame, so a wrong piece already sitting in
+its true cell was never challenged until the swap polish. With `displace=True` (now the default), an evicted piece
+may also take an occupied cell when it scores higher there than the occupant. The occupant is then re-placed the
+same way. A piece placed during a shrink step can't be displaced again in that step, so the chain always ends.
+
+| | flat_even solved | placed right | uneven_outline solved | placed right |
+| --- | --- | --- | --- | --- |
+| empty cells only, polish | 73 | 90.9% | 70 | 88.5% |
+| **displace, polish (default)** | **74** | **91.3%** | **72** | **88.7%** |
+| empty cells only, no polish | 69 | 89.5% | 63 | 87.0% |
+| displace, no polish | 71 | 89.9% | 64 | 87.8% |
+| *bounded growth (1.0) + polish* | *84* | *94.8%* | *90* | *95.4%* |
+
+It is a small net gain, and the per-puzzle effect is mixed. It helps 9 flat and 13 jigsaw puzzles (e.g. flat image
+21: 67% to 92%; jigsaw image 41: 60% to 100%). It hurts 7 flat and 11 jigsaw puzzles (e.g. jigsaw image 24: 68% to
+48%; jigsaw image 55: solved to 86%). It also leaves most of the gap to bounded growth. Shrink frame's failures
+come mostly from `strongest_pair` growth that went wrong early, which no amount of re-placement during the shrink
+undoes.
+
 ## Open questions for the next iteration
 
-- **Where shrink_frame may re-place evicted pieces.** Right now an evicted piece can only go into an empty cell
-  inside the frame. Letting it displace a weaker piece that is already placed (and evict that one in turn) would
-  give more freedom, at the cost of a longer cascade. Worth trying, since shrink_frame's losses are mostly on
-  large puzzles, where early mistakes stay in the frame.
 - **Phase 2 on badly wrong assemblies.** All the numbers above start from the solver's own growth. A controlled test
   would start from assemblies with a known amount of damage (k random swaps, a shifted block, a mirrored region) and
   check how far shrink_frame and the swap polish each recover.

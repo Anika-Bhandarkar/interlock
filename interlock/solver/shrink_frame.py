@@ -5,8 +5,10 @@
 3. Shrink: move one side of the frame in by one line at a time until it is rows x cols. Each step moves the
    side whose outermost line holds the least evidence of being right: the lowest total match probability
    (sigmoid of each piece's mean score against its neighbors). Pieces on that line are evicted and re-placed,
-   most confident first, into the empty cell inside the frame where they score best against the occupied
-   neighbors. Until the frame reaches its final size it has more cells than pieces, so there is always room.
+   best (piece, cell) pair first, into the cell inside the frame where they score best against the occupied
+   neighbors. That can be an occupied cell, when the piece scores higher there than its occupant; the occupant is
+   then re-placed the same way (displace=False allows empty cells only). Until the frame reaches its final size
+   it has more cells than pieces, so there is always room.
 4. Polish (optional): swap any two pieces whenever that raises the total score of all joins, until no swap
    helps. Without it a wrong piece already inside the frame is never challenged.
 
@@ -24,6 +26,7 @@ from interlock.solver.strongest_pair import FreeAssembly, strongest_pair
 
 SCORE_FLOOR = -30.0  # stands in for -inf (shapes can't fit), as in updaters.py
 SIDES = ("left", "right", "top", "bottom")
+DISPLACE = True  # net +1 flat, +2 jigsaw solved of 100 each (see README.md); False = empty cells only
 
 
 @dataclass
@@ -41,7 +44,7 @@ class ShrinkResult:
     grid: np.ndarray  # (rows, cols) piece id in each slot
     before_polish: np.ndarray  # (N, 2) like `coordinates`, before the swap polish
     steps: list[FrameStep]
-    num_evicted: int  # piece moves made while shrinking
+    num_evicted: int  # piece moves made while shrinking (evicted pieces, plus any they displaced)
     num_swaps: int  # swaps made by the polish
     total_score: float  # sum of the scores of every join on the final board; higher = better fit
 
@@ -99,9 +102,14 @@ def inside(frame: tuple[int, int, int, int], x: int, y: int) -> bool:
     return x0 <= x <= x1 and y0 <= y <= y1
 
 
-def replace_pieces(scores, occupied, coords, frame, pending: list[int]) -> None:
-    """Put each pending piece back inside the frame, best (piece, empty cell) pair first."""
-    pending = list(pending)
+def replace_pieces(scores, occupied, coords, frame, pending: list[int], displace: bool = False) -> list[int]:
+    """Put each pending piece back inside the frame, best (piece, cell) pair first. Returns every piece moved.
+
+    Without `displace`, a piece only goes into an empty cell next to the assembly. With it, a piece may also take
+    an occupied cell when it scores higher there than the piece already in it; that piece joins the pending ones.
+    A piece placed during this call is never displaced again by it, so each piece moves at most once per call.
+    """
+    pending, moved, settled = list(pending), list(pending), set()
     while pending:
         candidates = np.array(pending)
         holes = {(x + dx, y + dy) for (x, y) in occupied for dx, dy in OFFSETS.values()}
@@ -112,14 +120,30 @@ def replace_pieces(scores, occupied, coords, frame, pending: list[int]) -> None:
             j = int(means.argmax())
             if means[j] > best_score:
                 best_score, best = float(means[j]), (int(candidates[j]), x, y)
+        if displace:
+            for (x, y), occupant in sorted(occupied.items(), key=lambda item: (item[0][1], item[0][0])):
+                if occupant in settled or not inside(frame, x, y):
+                    continue
+                means = slot_scores(scores, occupied, x, y, np.append(candidates, occupant))
+                if means is None:
+                    continue
+                j = int(means[:-1].argmax())
+                if means[j] > means[-1] and means[j] > best_score:  # beats the occupant and every other option
+                    best_score, best = float(means[j]), (int(candidates[j]), x, y)
         if best is None:  # nothing placed touches an empty cell: take the first empty cell
             x0, y0, x1, y1 = frame
             x, y = next((x, y) for y in range(y0, y1 + 1) for x in range(x0, x1 + 1) if (x, y) not in occupied)
             best = (pending[0], x, y)
         piece, x, y = best
+        if (x, y) in occupied:  # displace the weaker occupant; it is re-placed like an evicted piece
+            occupant = occupied[(x, y)]
+            pending.append(occupant)
+            moved.append(occupant)
         occupied[(x, y)] = piece
         coords[piece] = (x, y)
         pending.remove(piece)
+        settled.add(piece)
+    return moved
 
 
 def join_score(scores: np.ndarray, grid: np.ndarray, cells) -> float:
@@ -169,6 +193,7 @@ def shrink_frame(
     *,
     growth: FreeAssembly | None = None,
     polish: bool = True,
+    displace: bool = DISPLACE,
 ) -> ShrinkResult:
     """Strongest-pair growth, then a frame shrinking to rows x cols (a square by default), then swap polish.
 
@@ -177,6 +202,7 @@ def shrink_frame(
         rows, cols: board size; both None means a square board of the piece count's square root.
         growth: a strongest_pair() result for these logits, to skip recomputing it.
         polish: run swap_polish on the final frame.
+        displace: let a re-placed piece take an occupied cell it fits better than the occupant (see replace_pieces).
     """
     scores = prepare_scores(logits)
     num_pieces = scores.shape[1]
@@ -205,9 +231,9 @@ def shrink_frame(
         for piece in evicted:
             del occupied[tuple(int(v) for v in coords[piece])]
         frame = move_in(frame, side)
-        replace_pieces(scores, occupied, coords, frame, evicted)
-        num_evicted += len(evicted)
-        steps.append(FrameStep(f"Shrink {side}", coords.copy(), frame, [int(p) for p in evicted]))
+        moved = replace_pieces(scores, occupied, coords, frame, evicted, displace)
+        num_evicted += len(moved)
+        steps.append(FrameStep(f"Shrink {side}", coords.copy(), frame, [int(p) for p in moved]))
 
     origin = np.array(frame[:2])
     before_polish = coords - origin

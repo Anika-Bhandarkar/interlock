@@ -48,6 +48,18 @@ def test_piece_outside_the_board_is_pulled_into_the_hole():
     np.testing.assert_array_equal(result.coordinates, truth)
 
 
+def test_evicted_piece_displaces_a_weaker_piece_from_its_true_cell():
+    scores, truth = perfect_scores()
+    coordinates = truth.copy()
+    coordinates[8] = (3, 0)  # belongs at (2, 2), sticking out on the right
+    coordinates[5] = (2, 2)  # belongs at (2, 1), sitting in piece 8's cell; (2, 1) is left empty
+    stuck = shrink_frame(scores, growth=assembly(coordinates), polish=False, displace=False)
+    assert stuck.coordinates[8].tolist() == [2, 1]  # only the empty cell was on offer
+    result = shrink_frame(scores, growth=assembly(coordinates), polish=False, displace=True)
+    assert result.steps[1].label == "Shrink right" and result.steps[1].moved == [8, 5]
+    np.testing.assert_array_equal(result.coordinates, truth)
+
+
 def test_side_with_the_weakest_line_moves_first():
     scores, truth = perfect_scores()
     coordinates = truth + (1, 0)

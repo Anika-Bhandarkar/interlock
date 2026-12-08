@@ -22,8 +22,12 @@ Why there are two heads ("plug" and "socket"):
     so score(A's right, B's left) == score(B's left, A's right), and score_matrix's LEFT = RIGHT.T holds.
 
 What gets stored per side: concat(out, in), 2 * dim numbers. embed_pieces returns (N, 4, 2 * dim) in
-RELATIONS order (right, below, left, above), which is what the transformer will take. Turning a piece
-counter-clockwise by 90 degrees shifts that order by one, so rotation is a cyclic shift of the 4 vectors.
+RELATIONS order (right, below, left, above). Turning a piece counter-clockwise by 90 degrees shifts that
+order by one, so rotation is a cyclic shift of the 4 vectors.
+
+One vector per piece (for the transformer, one token per piece): piece_vectors returns (N, 8 * dim), the 4
+side vectors laid end to end. piece_sides undoes it, rotate_piece_vectors turns pieces without re-running the
+CNN, and piece_pair_scores gives the same seam scores as embedding_score_matrix straight from piece vectors.
 """
 
 import math
@@ -236,6 +240,45 @@ def embed_pieces(model: EdgeEmbedder, pieces: np.ndarray, masks: np.ndarray, bat
     strips = torch.from_numpy(edge_strips(pieces, masks)).flatten(0, 1)  # (4N, 4, H, W)
     vectors = [model(strips[start : start + batch_size].to(device)) for start in range(0, len(strips), batch_size)]
     return torch.cat(vectors).view(len(pieces), 4, -1)
+
+
+# ------------------------------------------------------------------ one vector per piece
+#
+# A piece vector is its 4 side vectors laid end to end, in RELATIONS order:
+#     [ right.out | right.in | below.out | below.in | left.out | left.in | above.out | above.in ]
+# 8 * dim numbers (512 for dim = 64). Nothing is lost, so seam scores computed from piece vectors are exactly
+# the ones from embed_pieces, and turning a piece is a cyclic shift of the 4 blocks (rotate_piece_vectors).
+
+
+@torch.no_grad()
+def piece_vectors(model: EdgeEmbedder, pieces: np.ndarray, masks: np.ndarray, batch_size: int = 512) -> torch.Tensor:
+    """(N, 4 * 2 * dim): one vector per piece holding all 4 of its sides, for the transformer (one token each)."""
+    return embed_pieces(model, pieces, masks, batch_size).flatten(1)
+
+
+def piece_sides(vectors: torch.Tensor) -> torch.Tensor:
+    """(N, 4, 2 * dim) side vectors of (N, 8 * dim) piece vectors, RELATIONS order. Inverse of flatten(1)."""
+    if vectors.shape[-1] % 4:
+        raise ValueError(f"piece vectors must have a multiple of 4 numbers, got {vectors.shape[-1]}")
+    return vectors.unflatten(-1, (4, -1))
+
+
+def rotate_piece_vectors(vectors: torch.Tensor, quarter_turns: int) -> torch.Tensor:
+    """Piece vectors of the same pieces turned counter-clockwise by quarter_turns * 90 degrees.
+
+    Turning counter-clockwise by 90 brings the old "below" side to the right, so new side r = old side r + k.
+    Equals piece_vectors of the turned pieces (up to float error), with no forward pass.
+    """
+    return piece_sides(vectors).roll(-quarter_turns, dims=-2).flatten(-2)
+
+
+def piece_pair_scores(model: EdgeEmbedder, vectors: torch.Tensor, relation: int) -> torch.Tensor:
+    """(N, N) logits from piece vectors: [i, j] scores piece j as piece i's RELATIONS[relation] neighbor.
+
+    Same numbers as embedding_score_matrix before masking: side `relation` of i against the facing side of j.
+    """
+    sides = piece_sides(vectors)
+    return model.pair_scores(sides[:, relation], sides[:, opposite(relation)])
 
 
 @torch.no_grad()

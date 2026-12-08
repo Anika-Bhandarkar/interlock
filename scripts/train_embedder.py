@@ -36,7 +36,7 @@ parser.add_argument("--shape-mask", action="store_true", help="only score shape-
 parser.add_argument("--limit", type=int, default=None, help="use only the first N training images")
 parser.add_argument("--device", default="auto", help="auto (mps > cuda > cpu), mps, cuda or cpu")
 parser.add_argument("--puzzles-per-step", type=int, default=4)
-parser.add_argument("--loss", choices=("infonce", "triplet"), default="infonce")
+parser.add_argument("--loss", choices=("infonce", "triplet"), default="triplet")
 parser.add_argument("--margin", type=float, default=0.2, help="triplet margin, on similarity in [-1, 1]")
 parser.add_argument("--mining", choices=TRIPLET_MINING, default="semihard", help="triplet negative mining")
 args = parser.parse_args()

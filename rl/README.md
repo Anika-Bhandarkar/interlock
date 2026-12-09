@@ -52,6 +52,26 @@ Jobs should write outputs under `runs_dir()` (committed to the Volume every 30 s
 `data_dir()`. Only `data/processed` and `data/eval` can be pushed: `data/raw` holds the signed SA-1B links file,
 which is tied to your account. SA-1B is research-only, so the data Volume stays private.
 
+## Puzzle environment and baseline eval
+
+| File | What it does |
+|---|---|
+| `rl/puzzle.py` | `make_task(image, n, seed)`: an n x n puzzle with shuffled piece IDs and `true_rc` (row, col) truth. Cell = min(100, 400 // n): 100 px up to 4 x 4, 26 px at 15 x 15 |
+| `rl/board.py` | `Board`: place / remove with the grid-loc invariant, text render, scores (`direct`, `neighbors`, `perfect`, empty cells count as wrong), random baseline |
+| `rl/env.py` | The cookbook tool env: every piece as an image with its ID, tools `place(piece, row, col)` / `remove(piece)` / `finish()` run in order, the board shown after each turn. Same env for evals and RL |
+| `scripts/eval_baseline.py` | Inference-only eval over grid sizes (default 2-15, 5 puzzles each), resumable, per-size summary against random placement |
+
+```bash
+uv run python scripts/eval_baseline.py --name base-9b --dry-run       # prompt tokens per size, no sampling
+uv run python scripts/eval_baseline.py --name base-9b                 # Qwen3.5-9B, thinking on
+uv run python scripts/eval_baseline.py --name base-9b-nothink --renderer qwen3_5_disable_thinking
+uv run python scripts/eval_baseline.py --summarize runs/eval/base-9b
+```
+
+Each piece costs ~70 prompt tokens (Qwen3.5 upscales small images to 256 x 256), so prompts run from ~1k tokens (2 x 2)
+to ~17k (15 x 15). With thinking on and 8k tokens per turn, Qwen3.5-9B tends to reason past the budget on turn 1
+without placing anything; see `--max-tokens` and `--max-turns`.
+
 ## Publishing checkpoints
 
 ```bash

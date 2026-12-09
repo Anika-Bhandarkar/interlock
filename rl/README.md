@@ -1,0 +1,63 @@
+# rl
+
+RL on interlock puzzles. **Tinker** samples and trains LoRA adapters; **Modal** runs long jobs in a CPU container
+so they survive the laptop closing; checkpoints go to the **Hugging Face Hub**. The infrastructure is ported from
+`monitoring-detecting-reward-hacking` (which generalized `vals-hacks`'); the puzzle environment isn't built yet.
+
+## Setup
+
+```bash
+uv sync                       # installs the rl dependency group too (skipped on Intel Macs: tinker-cookbook needs torch>=2.10)
+cp .env.example .env          # then paste the PERSONAL Tinker key into TINKER_API_KEY
+uv run modal token new        # only if ~/.modal.toml isn't set up yet
+```
+
+**Accounts.** Tinker is billed to the personal account only. Locally the key comes from `.env`, which overrides
+any `TINKER_API_KEY` in the shell; on Modal, jobs get exactly one Modal Secret, `tinker-api-personal`. Scripts
+print the key's last 4 characters, so you can check the two match.
+
+## Files
+
+| File | What it does |
+|---|---|
+| `rl/infra/config.py` | Account and Modal names, `.env` loading, `runs_dir()` and `data_dir()` (Modal Volumes when running there, `./runs` and `./data` locally), `BASE_MODEL` |
+| `rl/infra/modal_job.py` | Runs any repo script in a Modal CPU container with the Tinker key, the runs Volume and the data Volume; `--pull` copies outputs back, `--push-data` uploads processed images |
+| `rl/infra/modal_requirements.txt` | Pinned container deps from `uv.lock`. Regenerate with `uv run python rl/infra/export_requirements.py` after changing deps |
+| `rl/infra/hf_publish.py` | Tinker checkpoint → PEFT adapter or merged weights → private Hub repo, one branch per checkpoint, with provenance |
+| `scripts/check_tinker.py` | Smoke test: key fingerprint, model list, one sample |
+| `scripts/check_modal.py` | Smoke test of Modal jobs end to end, foreground and detached (runs `check_modal_probe.py` in the container) |
+| `scripts/check_hf.py` | Smoke test of Hub uploads on scratch repos; `--tinker-path` also tests a real adapter export |
+| `scripts/push_to_hf.py` | Export and upload a checkpoint, or upload any folder (`--repo-type dataset` for rollouts) |
+| `scripts/run_detached.py` | Runs a long local command detached, with `caffeinate`, logging to a file |
+
+## Running jobs
+
+Run the smoke tests once before launching anything:
+
+```bash
+uv run python scripts/check_tinker.py       # local key, models, one sample (< 1 cent)
+uv run python scripts/check_modal.py        # Modal jobs end to end (~3 min, < $0.01)
+uv run python scripts/check_hf.py           # Hub token and uploads (free)
+```
+
+```bash
+uv run modal run rl/infra/modal_job.py --push-data                                  # once: data/processed -> data Volume
+uv run modal run rl/infra/modal_job.py --wait scripts/check_tinker.py --list-only    # short job, wait for output
+uv run modal run --detach rl/infra/modal_job.py scripts/<job>.py <args...>           # long job
+uv run modal run rl/infra/modal_job.py --pull <path under runs/>                     # copy outputs to ./runs
+uv run python scripts/run_detached.py runs/<log>.out -- uv run python scripts/<job>.py <args...>
+```
+
+Jobs should write outputs under `runs_dir()` (committed to the Volume every 30 s) and read images from
+`data_dir()`. Only `data/processed` and `data/eval` can be pushed: `data/raw` holds the signed SA-1B links file,
+which is tied to your account. SA-1B is research-only, so the data Volume stays private.
+
+## Publishing checkpoints
+
+```bash
+uv run python scripts/push_to_hf.py --tinker-path tinker://<run>/weights/step-0040 \
+    --repo-id <hf-user>/interlock-rl-v1 --revision step-0040
+```
+
+Repos are private by default. Checkpoints from the competitive multi-agent runs are trained toward misaligned
+behavior: say so with `--card-notes`.

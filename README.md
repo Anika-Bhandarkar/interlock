@@ -130,3 +130,6 @@ accurate, temperature-scale its logits on val data before solving.
 `animate_solve.py` shows the shuffled pieces on the left and the board on the right: each space shows its
 max-piece under a grey overlay once it has a distribution, and turns full color once set (locked by a
 threshold, or placed by stage 4), when the piece also fades out of the pile.
+
+## RL
+Tinker + Modal infrastructure for RL on puzzles (setup, smoke tests, running jobs, publishing checkpoints): see [rl/README.md](rl/README.md).

@@ -48,9 +48,11 @@ from interlock.data_collection.pairs import (
     side_types,
 )
 from interlock.models.edge_comparator import conv_block
+from interlock.puzzle_config import CELL_SIZE, EMBED_DIM, PIECE_VECTOR_DIM, STRIP_INSIDE
 
-STRIP_INSIDE = 24  # columns kept inside the cell; tabs and blanks reach ~12 px, so this covers both plus color
-DEFAULT_CELL = 40  # cell size of a 400 px image cut 10 x 10, which EdgeDataset uses
+# STRIP_INSIDE: columns kept inside the cell; tabs and blanks reach ~12 px, so 24 covers both plus color.
+# DEFAULT_CELL: the standard cell size (IMAGE_SIZE / grid). All three come from interlock/puzzle_config.py.
+DEFAULT_CELL = CELL_SIZE
 STRIP_SHAPE = (DEFAULT_CELL + 2 * PAD, STRIP_INSIDE + PAD)  # (B, W) of an edge_strips crop at DEFAULT_CELL
 INITIAL_TEMPERATURE = 0.07
 
@@ -90,10 +92,10 @@ class EdgeEmbedder(nn.Module):
     Args:
         width: channels in the first conv block (doubles in each of the 3 blocks).
         dim: size of each of the two vectors; a side is 2 * dim numbers.
-        input_shape: (B, STRIP_INSIDE + PAD) of a strip; STRIP_SHAPE for 400 px images cut 10 x 10.
+        input_shape: (B, STRIP_INSIDE + PAD) of a strip; STRIP_SHAPE for the standard puzzle format.
     """
 
-    def __init__(self, width: int = 16, dim: int = 64, input_shape: tuple[int, int] = STRIP_SHAPE):
+    def __init__(self, width: int = 16, dim: int = EMBED_DIM, input_shape: tuple[int, int] = STRIP_SHAPE):
         super().__init__()
         self.config = {"width": width, "dim": dim, "input_shape": tuple(input_shape)}
         self.dim = dim
@@ -318,3 +320,15 @@ def load_embedder(path: str | Path, device: str | torch.device = "cpu") -> EdgeE
     model = EdgeEmbedder(**checkpoint["config"])
     model.load_state_dict(checkpoint["state_dict"])
     return model.to(device).eval()
+
+
+def check_standard_format(model: EdgeEmbedder) -> None:
+    """Raise if a (loaded) embedder doesn't match interlock/puzzle_config.py: its strip shape must be STRIP_SHAPE
+    and its piece vectors PIECE_VECTOR_DIM long. Catches old checkpoints and config edits made after training."""
+    problems = []
+    if tuple(model.config["input_shape"]) != STRIP_SHAPE:
+        problems.append(f"input_shape {tuple(model.config['input_shape'])} != STRIP_SHAPE {STRIP_SHAPE}")
+    if 8 * model.dim != PIECE_VECTOR_DIM:
+        problems.append(f"piece vector size {8 * model.dim} != PIECE_VECTOR_DIM {PIECE_VECTOR_DIM}")
+    if problems:
+        raise ValueError("embedder doesn't match puzzle_config.py (retrain it): " + "; ".join(problems))

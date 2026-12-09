@@ -5,7 +5,7 @@ a piece together into a boundary for that piece, then using boundaries as image 
 Each puzzle first draws a small set of tab shapes (tab_shapes), from textbook to funky, and every inner edge uses one
 of them, so many edges share a shape and the model can't match pieces by shape alone.
 
-Puzzles are ROWS x COLS (10 x 10) by default; pass rows and cols to cut() for other grid sizes. Pass square=True for
+Puzzles are ROWS x COLS (puzzle_config.GRID_ROWS x GRID_COLS, 10 x 10) by default; pass rows and cols to cut() for other grid sizes. Pass square=True for
 plain square pieces (every edge straight), so neighbors can only be matched by the picture.
 
 v1 bezier curve implementation borrowed from https://github.com/Draradech/jigsaw
@@ -14,9 +14,11 @@ v1 bezier curve implementation borrowed from https://github.com/Draradech/jigsaw
 import numpy as np
 from PIL import Image, ImageDraw
 
+from interlock.puzzle_config import GRID_COLS, GRID_ROWS
+
 # default grid size, used when cut() isn't given rows and cols
-ROWS = 10
-COLS = 10
+ROWS = GRID_ROWS  # from interlock/puzzle_config.py
+COLS = GRID_COLS
 SAMPLES_PER_SEGMENT = 20
 # tab shapes: a shape is 6 numbers (t, a, b, c, d, e), see tab_control_points. TAB_NOMINAL is the textbook tab;
 # a shape with funkiness s in [0, 1] moves each number away from it by up to s * TAB_MAX_DEV.

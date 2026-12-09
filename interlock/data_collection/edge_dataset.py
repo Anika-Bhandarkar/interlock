@@ -25,6 +25,7 @@ from torch.utils.data import Dataset
 
 from interlock.data_collection.cutting import cut
 from interlock.data_collection.dataset import PROCESSED_DIR, PuzzleDataset
+from interlock.data_collection.grid import fixed_grid_crop
 from interlock.data_collection.pairs import side_types
 from interlock.models.edge_embedder import edge_partners, edge_strips
 
@@ -59,14 +60,14 @@ class EdgeDataset(Dataset):
 
     def __getitem__(self, index: int) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
         rng = np.random.default_rng([self.seed, self.epoch, index])
-        image = self.puzzles.load_image(index)
+        image, rows, cols = fixed_grid_crop(self.puzzles.load_image(index))  # standard format, puzzle_config.py
         if self.augment:
             if rng.random() < 0.5:
                 image = image[:, ::-1]
             if rng.random() < 0.5:
                 image = image[::-1]
             image = np.ascontiguousarray(image[..., rng.permutation(3)])
-        pieces, masks, positions = cut(image, seed=index + self.puzzles.seed_offset, square=self.puzzles.square)
+        pieces, masks, positions = cut(image, index + self.puzzles.seed_offset, rows, cols, square=self.puzzles.square)
 
         order = rng.permutation(len(pieces))
         pieces, masks, positions = pieces[order], masks[order], positions[order]

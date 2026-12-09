@@ -11,6 +11,7 @@ from torch.utils.data import DataLoader
 from interlock.data_collection.cutting import COLS, ROWS, cut
 from interlock.data_collection.dataset import PairDataset, PuzzleDataset, collate_pairs, load_manifest
 from interlock.data_collection.grid import random_grid
+from interlock.data_collection.pairs import cell_size
 from interlock.data_collection.pairs import (
     ABOVE,
     BELOW,
@@ -166,12 +167,22 @@ def test_load_manifest_filters_split(processed_dir):
 
 
 def test_puzzle_dataset_follows_seed_rule(processed_dir):
-    puzzles = PuzzleDataset(load_manifest("val", processed_dir), processed_dir)
+    puzzles = PuzzleDataset(load_manifest("val", processed_dir), processed_dir, random_grid=True)
     pieces, masks, positions = puzzles[1]
     crop, rows, cols = random_grid(puzzles.load_image(1), np.random.default_rng([1, 1]))
     expected = cut(crop, seed=1, rows=rows, cols=cols)
     np.testing.assert_array_equal(masks, expected[1])
     assert pieces.shape[0] == rows * cols
+
+
+def test_puzzle_dataset_uses_the_standard_fixed_grid(processed_dir):
+    from interlock.puzzle_config import CELL_SIZE, NUM_PIECES
+
+    puzzles = PuzzleDataset(load_manifest("val", processed_dir), processed_dir)
+    for index in range(len(puzzles)):
+        pieces, masks, positions = puzzles[index]
+        assert len(pieces) == NUM_PIECES
+        assert cell_size(masks.shape[1]) == CELL_SIZE
 
 
 def test_pair_dataset_item(processed_dir):

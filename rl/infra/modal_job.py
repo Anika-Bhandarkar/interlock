@@ -80,8 +80,10 @@ def _committer(stop: threading.Event, every_s: float = 30.0) -> None:
 
 @app.function(
     secrets=[modal.Secret.from_name(MODAL_TINKER_SECRET)],
-    cpu=2.0,
-    memory=4096,
+    # rollouts run as asyncio tasks in one process, so extra cores help only with work that releases the GIL
+    # (tokenizer, some PIL/numpy); the memory is for a training step's 512 in-flight rollouts and their images
+    cpu=4.0,
+    memory=16384,
     timeout=24 * 3600,
     volumes={RUNS_MOUNT: RUNS_VOLUME, DATA_MOUNT: DATA_VOLUME},
 )

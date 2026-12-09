@@ -20,7 +20,7 @@ from PIL import Image
 
 from interlock.data_collection.cutting import CELL_MAX, PAD, cut
 
-BACKGROUND = (128, 128, 128)  # neutral gray outside the piece, so black zero-padding doesn't read as picture
+BACKGROUND = (255, 0, 255)  # saturated magenta outside the piece: rare in photos, so it never reads as picture
 
 
 @dataclass(frozen=True)
@@ -80,11 +80,13 @@ def make_task(image: np.ndarray, n: int, seed: int, image_id: str = "image") -> 
 
 
 def piece_image(task: PuzzleTask, i: int) -> Image.Image:
-    """Piece i on a neutral background, in its full box (cell + 2 * PAD) so every piece of a puzzle is the same size
-    and tabs are visible. Qwen3.5's processor upscales images under 256 x 256 px, so each costs ~64 image tokens."""
+    """Piece i on a magenta background, in its full box (cell + 2 * PAD) so every piece of a puzzle is the same size
+    and tabs are visible. The piece's own pixels are unchanged.
+    Qwen3.5's processor upscales images under 256 x 256 px, so each costs ~64 image tokens."""
+    mask = task.masks[i]
     out = np.empty_like(task.pieces[i])
     out[:] = BACKGROUND
-    out[task.masks[i]] = task.pieces[i][task.masks[i]]
+    out[mask] = task.pieces[i][mask]
     return Image.fromarray(out)
 
 

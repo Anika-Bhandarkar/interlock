@@ -224,15 +224,18 @@ def test_piece_ids_carry_no_position(image):
     assert np.abs(counts - expected).max() < 5 * np.sqrt(expected)  # uniform up to noise
 
 
-def test_piece_images_show_only_the_piece(image):
+@pytest.mark.parametrize("n", [3, 5, 15])
+def test_piece_images_show_only_the_piece(image, n):
     from rl.puzzle import BACKGROUND
 
-    task = make_task(image, 5, seed=0)
+    task = make_task(image, n, seed=0)
     sizes = set()
     for i in range(task.n_pieces):
         im = piece_image(task, i)
         arr = np.asarray(im)
-        assert (arr[~task.masks[i]] == BACKGROUND).all()  # nothing outside the piece: no neighbors, no image beyond the crop
+        mask = task.masks[i]
+        assert (arr[mask] == task.pieces[i][mask]).all()  # the piece's own pixels, unchanged
+        assert (arr[~mask] == BACKGROUND).all()  # nothing outside the piece: no neighbors, no image beyond the crop
         assert im.info == {}
         sizes.add(im.size)
     assert len(sizes) == 1  # every piece the same size

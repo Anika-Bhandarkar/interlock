@@ -40,7 +40,9 @@ SYSTEM_PROMPT = """You are solving a jigsaw puzzle. You are shown every piece as
 Assemble the picture by placing each piece in its cell on a {rows} x {cols} grid.
 
 Coordinates are (row, col), zero-indexed: (0, 0) is the top-left cell, row increases downward, col increases to \
-the right. Pieces are shown upright: they never need rotating. Pieces on the border of the puzzle have straight \
+the right. Pieces are shown upright: they never need rotating. Each piece image shows one piece on a magenta background: \
+the magenta is never part of the picture. A tab is a knob that sticks out \
+past the piece's square; a blank is a notch cut into it. Pieces on the border of the puzzle have straight \
 outer edges; inner edges have tabs and blanks that interlock with the neighboring piece, and the picture continues \
 across each edge.
 

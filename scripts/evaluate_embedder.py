@@ -1,6 +1,9 @@
 """Evaluate and visualize a trained EdgeEmbedder.
 
-Usage: python scripts/evaluate_embedder.py CHECKPOINT [--data DIR] [--out DIR] [--puzzles N] [--square]
+Usage: PYTHONPATH=. python scripts/evaluate_embedder.py CHECKPOINT [--data DIR] [--out DIR] [--puzzles N] [--square]
+
+Val puzzles use the fixed grid from interlock/puzzle_config.py (10 x 10 on 400 px images = 40 px cells), the
+only cell size the embedder takes. metrics.json in --out holds every number printed.
 
 --square evaluates on square-cut val puzzles: pure visual continuity, no shape mask (all sides are FLAT).
 Without it, val puzzles are jigsaw-cut and the shape mask is applied.
@@ -36,8 +39,10 @@ from interlock.models.edge_embedder import (
     edge_strips,
     embed_pieces,
     embedding_score_matrix,
+    check_standard_format,
     load_embedder,
 )
+from interlock.models.embedder_eval import check_input_shape
 from interlock.solver.updaters import assemble, placement_metrics, shuffle_puzzle, solve
 
 BLUE, ORANGE, GRAY, GREEN, RED = "#257de0", "#f47230", "#9c9c9c", "#008a17", "#d13030"
@@ -128,10 +133,14 @@ def main():
     out.mkdir(parents=True, exist_ok=True)
 
     model = load_embedder(args.checkpoint)
+    check_standard_format(model)  # old checkpoints and config edits made after training fail here
     rows = load_manifest("val", args.data)
     puzzles = PuzzleDataset(rows, args.data, square=args.square)
     use_shape = not args.square
     count = len(puzzles) if args.puzzles is None else min(args.puzzles, len(puzzles))
+    if count == 0:
+        raise SystemExit(f"no val rows in {args.data}/manifest.csv")
+    check_input_shape(model, *puzzles[0][:2])  # clear error for a wrong cell size or an old checkpoint
     rng = np.random.default_rng(0)
 
     results = {k: [] for k in ("embed_mask", "embed_nomask", "embed_shape_only", "embed_rgb_only", "pixel", "chance")}
@@ -209,9 +218,15 @@ def main():
         fig, axes = plt.subplots(1, 2, figsize=(9, 3.2))
         ep = [e["epoch"] + 1 for e in log]
         axes[0].plot(ep, [e["loss"] for e in log], color=BLUE, lw=2, marker="o", ms=5)
-        axes[0].set(title="Training loss (InfoNCE)", xlabel="epoch")
-        axes[1].plot(ep, [e["acc"] for e in log], color=BLUE, lw=2, marker="o", ms=5)
-        axes[1].set(title="Train top-1 (all 4N sides as candidates)", xlabel="epoch", ylim=(0, 1))
+        loss_name = {"triplet": "triplet", "infonce": "InfoNCE"}.get(str(ckpt.get("loss_name", "")), "")
+        axes[0].set(title=f"Training loss ({loss_name})" if loss_name else "Training loss", xlabel="epoch")
+        axes[1].plot(ep, [e["acc"] for e in log], color=BLUE, lw=2, marker="o", ms=5,
+                     label="train top-1 (all 4N sides as candidates)")
+        if all("val_top1" in e for e in log):
+            axes[1].plot(ep, [e["val_top1"] for e in log], color=ORANGE, lw=2, marker="o", ms=5,
+                         label="val top-1 (neighbor retrieval)")
+        axes[1].set(title="Top-1 accuracy", xlabel="epoch", ylim=(0, 1))
+        axes[1].legend(frameon=False, fontsize=8)
         fig.tight_layout(), fig.savefig(out / "1_training.png", dpi=130), plt.close(fig)
 
     # ---- 2 top-k curves

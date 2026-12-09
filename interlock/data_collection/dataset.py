@@ -54,8 +54,6 @@ class PuzzleDataset(Dataset):
     Seed rule (same as the onboarding notebook): puzzle i uses seed i + seed_offset, for both its grid and its
     cut, so seed_offset=0 always gives the same puzzles. PairDataset changes the offset every epoch to get new
     grids and tab shapes.
-    Seed rule (same as the onboarding notebook): puzzle i is cut with seed i + seed_offset, so seed_offset=0
-    always gives the same puzzles. PairDataset changes the offset every epoch to get new tab shapes.
     square=True cuts plain square pieces (see cutting.cut).
     """
 

@@ -50,6 +50,8 @@ from interlock.data_collection.pairs import (
 from interlock.models.edge_comparator import conv_block
 
 STRIP_INSIDE = 24  # columns kept inside the cell; tabs and blanks reach ~12 px, so this covers both plus color
+DEFAULT_CELL = 40  # cell size of a 400 px image cut 10 x 10, which EdgeDataset uses
+STRIP_SHAPE = (DEFAULT_CELL + 2 * PAD, STRIP_INSIDE + PAD)  # (B, W) of an edge_strips crop at DEFAULT_CELL
 INITIAL_TEMPERATURE = 0.07
 
 
@@ -88,10 +90,10 @@ class EdgeEmbedder(nn.Module):
     Args:
         width: channels in the first conv block (doubles in each of the 3 blocks).
         dim: size of each of the two vectors; a side is 2 * dim numbers.
-        input_shape: (B, STRIP_INSIDE + PAD) of a strip; (72, 40) for 400 px images cut 10 x 10.
+        input_shape: (B, STRIP_INSIDE + PAD) of a strip; STRIP_SHAPE for 400 px images cut 10 x 10.
     """
 
-    def __init__(self, width: int = 16, dim: int = 64, input_shape: tuple[int, int] = (72, STRIP_INSIDE + PAD)):
+    def __init__(self, width: int = 16, dim: int = 64, input_shape: tuple[int, int] = STRIP_SHAPE):
         super().__init__()
         self.config = {"width": width, "dim": dim, "input_shape": tuple(input_shape)}
         self.dim = dim

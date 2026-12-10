@@ -5,7 +5,8 @@ a piece together into a boundary for that piece, then using boundaries as image 
 Each puzzle first draws a small set of tab shapes (tab_shapes), from textbook to funky, and every inner edge uses one
 of them, so many edges share a shape and the model can't match pieces by shape alone.
 
-Puzzles are ROWS x COLS (10 x 10) by default; pass rows and cols to cut() for other grid sizes.
+Puzzles are ROWS x COLS (puzzle_config.GRID_ROWS x GRID_COLS, 10 x 10) by default; pass rows and cols to cut() for other grid sizes. Pass square=True for
+plain square pieces (every edge straight), so neighbors can only be matched by the picture.
 
 v1 bezier curve implementation borrowed from https://github.com/Draradech/jigsaw
 """
@@ -13,9 +14,11 @@ v1 bezier curve implementation borrowed from https://github.com/Draradech/jigsaw
 import numpy as np
 from PIL import Image, ImageDraw
 
+from interlock.puzzle_config import GRID_COLS, GRID_ROWS
+
 # default grid size, used when cut() isn't given rows and cols
-ROWS = 10
-COLS = 10
+ROWS = GRID_ROWS  # from interlock/puzzle_config.py
+COLS = GRID_COLS
 SAMPLES_PER_SEGMENT = 20
 # tab shapes: a shape is 6 numbers (t, a, b, c, d, e), see tab_control_points. TAB_NOMINAL is the textbook tab;
 # a shape with funkiness s in [0, 1] moves each number away from it by up to s * TAB_MAX_DEV.
@@ -43,7 +46,8 @@ PAD = 42  # margin around each cell in a piece's box; must exceed max tab reach 
 # every model input is padded to this side, the box of a CELL_MAX piece; cut() itself returns tighter cell + 2 * PAD boxes
 PIECE_SIZE = CELL_MAX + 2 * PAD
 
-def cut(image: np.ndarray, seed: int, rows: int = ROWS, cols: int = COLS) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+def cut(image: np.ndarray, seed: int, rows: int = ROWS, cols: int = COLS,
+        square: bool = False) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     """
     Cut an image into a rows x cols grid of jigsaw pieces.
     Precondition: image height is divisible by rows and image width is divisible by cols.
@@ -53,6 +57,10 @@ def cut(image: np.ndarray, seed: int, rows: int = ROWS, cols: int = COLS) -> tup
         seed: random seed; the same seed always gives the same puzzle.
         rows: number of pieces down the puzzle.
         cols: number of pieces across the puzzle.
+        square: if True, every edge is straight, so pieces are plain squares (each still in a box of its
+            cell plus PAD, so shapes match the jigsaw case). Neighbors can then only be told apart by the
+            picture, not by how their outlines interlock. side_types reads every side as FLAT. The grid is the
+            same as the jigsaw cut with the same seed.
 
     Returns (N = rows * cols, B_h = H / rows + 2 * PAD, B_w = W / cols + 2 * PAD; B_h = B_w when the
     cells are square):
@@ -68,7 +76,7 @@ def cut(image: np.ndarray, seed: int, rows: int = ROWS, cols: int = COLS) -> tup
         raise ValueError(f"image must be uint8, got dtype {image.dtype}")
 
     height, width = image.shape[:2]
-    horizontal_edges, vertical_edges = puzzle_edges(height, width, np.random.default_rng(seed), rows, cols)
+    horizontal_edges, vertical_edges = puzzle_edges(height, width, np.random.default_rng(seed), rows, cols, square)
     piece_ids = piece_map(horizontal_edges, vertical_edges, height, width)
     pieces, masks = extract_pieces(image, piece_ids, rows, cols)
 
@@ -79,16 +87,17 @@ def cut(image: np.ndarray, seed: int, rows: int = ROWS, cols: int = COLS) -> tup
 
 
 def puzzle_edges(height: int, width: int, rng: np.random.Generator, rows: int = ROWS,
-                 cols: int = COLS) -> tuple[np.ndarray, np.ndarray]:
+                 cols: int = COLS, square: bool = False) -> tuple[np.ndarray, np.ndarray]:
     """Every edge of one puzzle, drawn from rng in a fixed order: the set of tab shapes, then the jittered grid,
     then each edge's shape, mirror and side. cut() uses this, so the same rng seed always gives the same edges.
+    With square, every edge is straight (see get_edges).
 
     Returns:
         horizontal_edges, vertical_edges: as returned by get_edges
     """
     shapes = tab_shapes(rng)
     corners = get_corners(height, width, rows, cols, rng)
-    return get_edges(corners, rng, shapes)
+    return get_edges(corners, rng, shapes, square)
 
 
 def get_corners(height: int, width: int, rows: int = ROWS, cols: int = COLS, rng: np.random.Generator | None = None,
@@ -269,14 +278,16 @@ def place_edge(curve: np.ndarray, start: np.ndarray, end: np.ndarray, sign: int)
 
     return points
 
-def get_edges(corners: np.ndarray, rng: np.random.Generator, shapes: np.ndarray | None = None) -> tuple[np.ndarray, np.ndarray]:
+def get_edges(corners: np.ndarray, rng: np.random.Generator, shapes: np.ndarray | None = None,
+              square: bool = False) -> tuple[np.ndarray, np.ndarray]:
     """Takes in the puzzle's corners and returns sampled points along every jigsaw edge.
     Border edges are straight; each inner edge gets a random shape from the puzzle's set, mirrored or not,
-    with the tab on a random side.
+    with the tab on a random side (or is straight too if square).
     Input:
         corners: (rows + 1, cols + 1, 2) output of get_corners; the grid size is read from its shape
         rng: random number generator (created once in cut)
         shapes: (S, 3, 4, 2) set of tab shapes; drawn with tab_shapes(rng) first thing if not given
+        square: make every edge straight
     Returns:
         horizontal_edges: all horizontal edges (left to right). (rows + 1, cols, K, 2)
         vertical_edges: all vertical edges (top to bottom). (rows, cols + 1, K, 2)
@@ -293,8 +304,9 @@ def get_edges(corners: np.ndarray, rng: np.random.Generator, shapes: np.ndarray 
     curves = [sample_curve(shape) for shape in shapes]
 
     def make_edge(start: np.ndarray, end: np.ndarray, is_border: bool) -> np.ndarray:
-        # border edges must be straight (sign 0 flattens any curve); inner edges get a tab on a random side.
-        if is_border:
+        # border edges (and every edge if square) must be straight (sign 0 flattens any curve);
+        # inner edges get a tab on a random side.
+        if is_border or square:
             return place_edge(curves[0], start, end, 0)
         curve = curves[rng.integers(len(curves))]
         if rng.random() < 0.5:  # mirror along the edge, still running from (0, 0) to (1, 0)

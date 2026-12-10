@@ -19,6 +19,7 @@ import numpy as np
 from PIL import Image
 
 from interlock.data_collection.cutting import COLS, ROWS
+from interlock.puzzle_config import IMAGE_SIZE
 
 DATA_DIR = Path(os.environ.get("INTERLOCK_DATA_DIR", Path(__file__).resolve().parents[1] / "data"))
 RAW_DATASET_DIR = DATA_DIR / "raw" / "sa1b"
@@ -90,7 +91,7 @@ def write_manifest(rows: list[dict]) -> Path:
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--size", type=int, default=400, help="output side length in pixels")
+    parser.add_argument("--size", type=int, default=IMAGE_SIZE, help="output side length in pixels (puzzle_config.IMAGE_SIZE)")
     parser.add_argument("--num-train", type=int, default=1500)
     parser.add_argument("--num-val", type=int, default=300)
     parser.add_argument("--seed", type=int, default=0, help="which images get picked, and for which split")

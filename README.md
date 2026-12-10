@@ -82,6 +82,43 @@ How it works:
   [Puzzles](#puzzles)) and `PairDataset` (training pairs: true neighbors vs. wrong pieces from the same
   puzzle whose shape fits, re-cut with new grids and tab shapes every epoch).
 - `interlock/models/edge_comparator.py`: the model, `score_matrix`, `evaluate`, save/load.
+## Edge embedder (piece vectors for the solver transformer)
+A CNN that embeds each side of a piece on its own (`interlock/models/edge_embedder.py`). Each piece becomes one
+512-d vector (4 sides x 128), which the solver transformer uses frozen. It is trained on square pieces by
+default, so it has to match neighbors by the picture, not by tab shape.
+
+It only takes one cell size: 40 px cells, from 400 px images on the fixed 10 x 10 grid
+(`interlock/puzzle_config.py`). Checkpoints from before commit 1c5e82a were built for (72, 40) strips and
+will not load; retrain them.
+
+Train (needs `data/processed` from the Data section; a GPU helps but CPU works for a quick check):
+```bash
+PYTHONPATH=. uv run python scripts/train_embedder.py data/processed ckpt/embedder_square.pt 10
+PYTHONPATH=. uv run python scripts/train_embedder.py data/processed ckpt/test.pt 1 --limit 40 --val-puzzles 5   # quick check
+```
+- Defaults: triplet loss (margin 0.2, semi-hard mining), square pieces, 4 puzzles per step, AdamW with a
+  OneCycle schedule peaking at 2e-3. `--loss infonce` for the InfoNCE loss, `--jigsaw` for tabbed pieces.
+- After every epoch it prints train loss / top-1 and val top-1 / top-5 / MRR on `--val-puzzles` val puzzles
+  (default 50).
+- `ckpt/embedder_square.pt` is the epoch with the best val top-1; `ckpt/embedder_square_last.pt` is the latest.
+- On Colab, `notebooks/solver_colab.ipynb` section 3 runs this script if `embedder_square.pt` is not in Drive.
+
+Evaluate:
+```bash
+PYTHONPATH=. uv run python scripts/evaluate_embedder.py ckpt/embedder_square.pt --square --out eval_embedder
+PYTHONPATH=. uv run python scripts/evaluate_embedder.py ckpt/embedder_square.pt --square --puzzles 20   # faster
+```
+- Prints neighbor retrieval (top-1, top-5, MRR, mean rank) on shuffled val puzzles next to a pixel-seam
+  baseline and chance, plus ablations (RGB zeroed, mask blanked), then the stage 2-4 solver's accuracy with
+  embedder scores on `--solve` puzzles (default 6).
+- Writes `metrics.json` and figures to `--out`: training curves, top-k curve, score margins, retrieval
+  examples, score heatmap, solved puzzles.
+- Use `--square` for a square-piece checkpoint. Without it, val puzzles are jigsaw-cut with the shape mask on.
+
+Before freezing it for the solver: val top-1 should be clearly above the pixel-seam baseline. After
+retraining, delete `ckpt/vector_cache/`, since the solver's piece vector cache is keyed by checkpoint name,
+not weights.
+
 ## Solver stages 2-4
 > **Out of date:** the solver still assumes a 10x10 grid (`solve()` doesn't take `rows`/`cols` yet), and the
 > results below are from the earlier Imagenette, fixed 10x10 setup. Comparator checkpoints from before the
@@ -131,5 +168,25 @@ accurate, temperature-scale its logits on val data before solving.
 max-piece under a grey overlay once it has a distribution, and turns full color once set (locked by a
 threshold, or placed by stage 4), when the piece also fades out of the pile.
 
+## Puzzle solver transformer (fixed grid)
+Encoder-decoder transformer that places frozen piece vectors into a fixed R x C grid in raster order
+(`interlock/models/puzzle_transformer.py`).
+
+- Encoder: transformer over the shuffled piece vectors, no positional encoding.
+- Decoder: one step per slot in raster order; input = learned row + column embedding + the previous slot's piece; causal self-attention and cross-attention over the encoder.
+- Pointer head: softmax over pieces, already-placed pieces masked. Neighbor head (auxiliary): right / below / none for every piece pair.
+- Training: teacher forcing plus scheduled sampling (two-pass; probability of feeding the model's own pick is 0 for the first 25% of steps, then ramps to 0.5). Loss = pointer CE + 0.5 x neighbor CE.
+- Inference: beam search (`model.beam_search(pieces, beam_size=5)`); `beam_size=1` is greedy.
+- Metrics: direct (slot) accuracy, neighbor accuracy, perfect-puzzle accuracy, neighbor-head top-1.
+- Training loop: `interlock/models/solver_training.py`. Resumable: full state is saved to `<out>.last.pt` after every epoch; re-run the same command to continue.
+- Colab: `notebooks/solver_colab.ipynb` (set `DRIVE_DATA` and `DRIVE_ROOT` in its first settings cell).
+
+The embedder is frozen, so piece vectors are computed once per cut and cached (`interlock/data_collection/piece_vector_dataset.py`, under `ckpt/vector_cache/`). Delete the cache after retraining the embedder.
+
+```bash
+uv run python scripts/train_solver.py --embedder ckpt/embedder_square.pt --out ckpt/solver.pt --epochs 30
+uv run python scripts/train_solver.py --random-embedder --out ckpt/solver_test.pt --epochs 1 --limit 50   # pipeline check
+uv run pytest tests/test_puzzle_transformer.py
+```
 ## RL
 Tinker + Modal infrastructure for RL on puzzles (setup, smoke tests, running jobs, publishing checkpoints): see [rl/README.md](rl/README.md).

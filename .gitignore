@@ -14,6 +14,10 @@ __pycache__/
 # Training outputs
 **/checkpoints/
 **/runs/
+data/
+ckpt/
+eval_*/
+__pycache__/
 
 # Secrets
 .env

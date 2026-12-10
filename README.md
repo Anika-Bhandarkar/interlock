@@ -188,3 +188,5 @@ uv run python scripts/train_solver.py --embedder ckpt/embedder_square.pt --out c
 uv run python scripts/train_solver.py --random-embedder --out ckpt/solver_test.pt --epochs 1 --limit 50   # pipeline check
 uv run pytest tests/test_puzzle_transformer.py
 ```
+## RL
+Tinker + Modal infrastructure for RL on puzzles (setup, smoke tests, running jobs, publishing checkpoints): see [rl/README.md](rl/README.md).

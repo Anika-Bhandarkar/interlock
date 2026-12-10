@@ -113,7 +113,7 @@ def build(key, model_id, category, index, anchored, custom=None, strategy='grid'
                 pixels = np.array(image)
             puzzle = flat_cut(pixels, 0, side, side, .2 if category == 'flat_diagonal' else 0) if flat else cut(pixels, 0, side, side)
         else:
-            dataset = FlatPuzzles(rows_meta, category, seed_offset=100) if flat else PuzzleDataset(rows_meta, seed_offset=100)
+            dataset = FlatPuzzles(rows_meta, category, seed_offset=100) if flat else PuzzleDataset(rows_meta, seed_offset=100, random_grid=True)
             puzzle = dataset[index]
         reference = assemble(puzzle[0], puzzle[1], true_grid(puzzle[2], *puzzle_shape(puzzle[2])))
         pieces, masks, positions = shuffle_puzzle(*puzzle, np.random.default_rng(10000 + index))

@@ -14,6 +14,9 @@ __pycache__/
 # Training outputs
 **/checkpoints/
 **/runs/
+data/
+ckpt/
+eval_*/
 
 # Reproducible local validation viewer caches
 artifacts/viewer_cache/
@@ -27,10 +30,11 @@ artifacts/viewer_cache/
 .pytest_cache/
 .DS_Store
 
-# Model weights and local credentials
+# Model weights and local credentials (.env.example stays ignored, as on main: it may hold real keys)
 *.pt
 *.pth
 .env
 .env.*
-!.env.example
 !.env.template
+
+.claude/*

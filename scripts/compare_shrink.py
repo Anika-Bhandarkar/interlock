@@ -50,7 +50,7 @@ def puzzle_scores(category, index, checkpoint, model_loader, rows_meta):
         with np.load(path) as cached:
             return cached["logits"], cached["positions"]
     flat = category in FLAT
-    dataset = FlatPuzzles(rows_meta, category, seed_offset=100) if flat else PuzzleDataset(rows_meta, seed_offset=100)
+    dataset = FlatPuzzles(rows_meta, category, seed_offset=100) if flat else PuzzleDataset(rows_meta, seed_offset=100, random_grid=True)
     pieces, masks, positions = shuffle_puzzle(*dataset[index], np.random.default_rng(10000 + index))
     if flat:
         logits = score_all_pairs(model_loader(), pieces, masks, batch_size=128)

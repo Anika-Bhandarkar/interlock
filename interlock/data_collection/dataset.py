@@ -17,7 +17,7 @@ from PIL import Image
 from torch.utils.data import Dataset
 
 from interlock.data_collection.cutting import cut
-from interlock.data_collection.grid import random_grid
+from interlock.data_collection.grid import fixed_grid_crop, random_grid
 from interlock.data_collection.pairs import (
     DIRECTIONS,
     RELATIONS,
@@ -48,23 +48,38 @@ def load_manifest(split: str, processed_dir: Path = PROCESSED_DIR) -> list[dict]
 class PuzzleDataset(Dataset):
     """Item i is image i of `rows` cut into a puzzle: (pieces, masks, positions) as returned by cut().
 
-    Each puzzle gets its own grid from random_grid (cell size and crop), so puzzles differ in piece count and
-    piece size; the grid is positions.max(axis=0) + 1 and the cell is pairs.cell_size(box).
+    By default every puzzle has the standard fixed format from interlock/puzzle_config.py (GRID_ROWS x GRID_COLS
+    pieces of CELL_SIZE px, via grid.fixed_grid_crop), which is what the embedder and the solver are trained on.
+    random_grid=True gives the older variable format instead: each puzzle draws its own cell size and crop, so
+    puzzles differ in piece count and piece size; the grid is positions.max(axis=0) + 1 and the cell is
+    pairs.cell_size(box).
 
     Seed rule (same as the onboarding notebook): puzzle i uses seed i + seed_offset, for both its grid and its
     cut, so seed_offset=0 always gives the same puzzles. PairDataset changes the offset every epoch to get new
     grids and tab shapes.
+    square=True cuts plain square pieces (see cutting.cut).
     """
 
-    def __init__(self, rows: list[dict], processed_dir: Path = PROCESSED_DIR, seed_offset: int = 0,
-                 *, straight_edges: bool = False, single_tab_shape: bool = False):
-        if straight_edges and single_tab_shape:
-            raise ValueError("straight_edges and single_tab_shape are mutually exclusive")
-        self.single_tab_shape = single_tab_shape
+    def __init__(
+        self,
+        rows: list[dict],
+        processed_dir: Path = PROCESSED_DIR,
+        seed_offset: int = 0,
+        square: bool = False,
+        random_grid: bool = False,
+        *,
+        straight_edges: bool = False,
+        single_tab_shape: bool = False,
+    ):
+        if (straight_edges or square) and single_tab_shape:
+            raise ValueError("square/straight_edges and single_tab_shape are mutually exclusive")
         self.rows = rows
         self.processed_dir = Path(processed_dir)
         self.seed_offset = seed_offset
+        self.square = square
+        self.random_grid = random_grid
         self.straight_edges = straight_edges
+        self.single_tab_shape = single_tab_shape
 
     def __len__(self) -> int:
         return len(self.rows)
@@ -74,9 +89,13 @@ class PuzzleDataset(Dataset):
 
     def __getitem__(self, index: int) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
         seed = index + self.seed_offset
-        # a separate stream from cut's default_rng(seed), so the grid draw isn't correlated with the tab shapes
-        crop, rows, cols = random_grid(self.load_image(index), np.random.default_rng([seed, 1]))
-        return cut(crop, seed, rows, cols, straight_edges=self.straight_edges, single_tab_shape=self.single_tab_shape)
+        if self.random_grid:
+            # a separate stream from cut's default_rng(seed), so the grid draw isn't correlated with the tab shapes
+            crop, rows, cols = random_grid(self.load_image(index), np.random.default_rng([seed, 1]))
+        else:
+            crop, rows, cols = fixed_grid_crop(self.load_image(index))
+        return cut(crop, seed, rows, cols, square=self.square, straight_edges=self.straight_edges,
+                   single_tab_shape=self.single_tab_shape)
 
 
 class PairDataset(Dataset):

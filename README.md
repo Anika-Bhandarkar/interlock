@@ -167,3 +167,24 @@ accurate, temperature-scale its logits on val data before solving.
 `animate_solve.py` shows the shuffled pieces on the left and the board on the right: each space shows its
 max-piece under a grey overlay once it has a distribution, and turns full color once set (locked by a
 threshold, or placed by stage 4), when the piece also fades out of the pile.
+
+## Puzzle solver transformer (fixed grid)
+Encoder-decoder transformer that places frozen piece vectors into a fixed R x C grid in raster order
+(`interlock/models/puzzle_transformer.py`).
+
+- Encoder: transformer over the shuffled piece vectors, no positional encoding.
+- Decoder: one step per slot in raster order; input = learned row + column embedding + the previous slot's piece; causal self-attention and cross-attention over the encoder.
+- Pointer head: softmax over pieces, already-placed pieces masked. Neighbor head (auxiliary): right / below / none for every piece pair.
+- Training: teacher forcing plus scheduled sampling (two-pass; probability of feeding the model's own pick is 0 for the first 25% of steps, then ramps to 0.5). Loss = pointer CE + 0.5 x neighbor CE.
+- Inference: beam search (`model.beam_search(pieces, beam_size=5)`); `beam_size=1` is greedy.
+- Metrics: direct (slot) accuracy, neighbor accuracy, perfect-puzzle accuracy, neighbor-head top-1.
+- Training loop: `interlock/models/solver_training.py`. Resumable: full state is saved to `<out>.last.pt` after every epoch; re-run the same command to continue.
+- Colab: `notebooks/solver_colab.ipynb` (set `DRIVE_DATA` and `DRIVE_ROOT` in its first settings cell).
+
+The embedder is frozen, so piece vectors are computed once per cut and cached (`interlock/data_collection/piece_vector_dataset.py`, under `ckpt/vector_cache/`). Delete the cache after retraining the embedder.
+
+```bash
+uv run python scripts/train_solver.py --embedder ckpt/embedder_square.pt --out ckpt/solver.pt --epochs 30
+uv run python scripts/train_solver.py --random-embedder --out ckpt/solver_test.pt --epochs 1 --limit 50   # pipeline check
+uv run pytest tests/test_puzzle_transformer.py
+```

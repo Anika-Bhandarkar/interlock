@@ -21,7 +21,7 @@ print the key's last 4 characters, so you can check the two match.
 | File | What it does |
 |---|---|
 | `rl/infra/config.py` | Account and Modal names, `.env` loading, `runs_dir()` and `data_dir()` (Modal Volumes when running there, `./runs` and `./data` locally), `BASE_MODEL` |
-| `rl/infra/modal_job.py` | Runs any repo script in a Modal CPU container with the Tinker key, the runs Volume and the data Volume; `--pull` copies outputs back, `--push-data` uploads processed images |
+| `rl/infra/modal_job.py` | Runs any repo script in a Modal CPU container with the Tinker key, the runs Volume and the data Volume; `--gpu[=TYPE]` runs it on a Modal GPU with CUDA torch instead (no Tinker key); `--pull` copies outputs back, `--push-data` uploads processed images |
 | `rl/infra/modal_requirements.txt` | Pinned container deps from `uv.lock`. Regenerate with `uv run python rl/infra/export_requirements.py` after changing deps |
 | `rl/infra/hf_publish.py` | Tinker checkpoint → PEFT adapter or merged weights → private Hub repo, one branch per checkpoint, with provenance |
 | `scripts/check_tinker.py` | Smoke test: key fingerprint, model list, one sample |
@@ -44,6 +44,7 @@ uv run python scripts/check_hf.py           # Hub token and uploads (free)
 uv run modal run rl/infra/modal_job.py --push-data                                  # once: data/processed -> data Volume
 uv run modal run rl/infra/modal_job.py --wait scripts/check_tinker.py --list-only    # short job, wait for output
 uv run modal run --detach rl/infra/modal_job.py scripts/<job>.py <args...>           # long job
+uv run modal run --detach rl/infra/modal_job.py --gpu scripts/<job>.py <args...>     # long job on a GPU (L4; --gpu=A100 etc.)
 uv run modal run rl/infra/modal_job.py --pull <path under runs/>                     # copy outputs to ./runs
 uv run python scripts/run_detached.py runs/<log>.out -- uv run python scripts/<job>.py <args...>
 ```

@@ -188,5 +188,22 @@ uv run python scripts/train_solver.py --embedder ckpt/embedder_square.pt --out c
 uv run python scripts/train_solver.py --random-embedder --out ckpt/solver_test.pt --epochs 1 --limit 50   # pipeline check
 uv run pytest tests/test_puzzle_transformer.py
 ```
+
+On the Mac GPU (MPS) training stops with `scaled_dot_product_attention for MPS does not support dropout`; use
+`--device cpu` locally, or train on a Modal GPU. On Modal, `--gpu` runs the script in a CUDA container (default
+L4, `--gpu=A100` etc. for another type) with the data Volume at `/data`. Write `--out` and `--cache-dir` under
+`/runs/` (the runs Volume), or they are lost when the job ends; re-running the same command resumes from
+`<out>.last.pt`. Setup is in [rl/README.md](rl/README.md).
+
+```bash
+# once: the frozen embedder onto the runs Volume
+uv run modal volume put interlock-runs ckpt/embedder_square_sa1b.pt /solver/embedder_square_sa1b.pt
+# train (detached: keeps running after the command returns; it prints the app id for logs and stopping)
+uv run modal run --detach rl/infra/modal_job.py --gpu scripts/train_solver.py \
+    --embedder /runs/solver/embedder_square_sa1b.pt --out /runs/solver/solver_square.pt \
+    --cache-dir /runs/solver/vector_cache --epochs 30
+# copy the checkpoint, log and cache to ./runs/solver
+uv run modal run rl/infra/modal_job.py --pull solver
+```
 ## RL
 Tinker + Modal infrastructure for RL on puzzles (setup, smoke tests, running jobs, publishing checkpoints): see [rl/README.md](rl/README.md).

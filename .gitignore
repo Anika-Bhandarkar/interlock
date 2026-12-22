@@ -17,11 +17,24 @@ __pycache__/
 data/
 ckpt/
 eval_*/
-__pycache__/
 
-# Secrets
+# Reproducible local validation viewer caches
+artifacts/viewer_cache/
+
+# Local experiments and generated outputs
+/artifacts/
+/pieces.png
+/solve.png
+/*.gif
+*.log
+.pytest_cache/
+.DS_Store
+
+# Model weights and local credentials (.env.example stays ignored, as on main: it may hold real keys)
+*.pt
+*.pth
 .env
-.env.example
-
+.env.*
+!.env.template
 
 .claude/*

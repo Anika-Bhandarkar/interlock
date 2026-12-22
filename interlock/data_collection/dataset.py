@@ -67,12 +67,19 @@ class PuzzleDataset(Dataset):
         seed_offset: int = 0,
         square: bool = False,
         random_grid: bool = False,
+        *,
+        straight_edges: bool = False,
+        single_tab_shape: bool = False,
     ):
+        if (straight_edges or square) and single_tab_shape:
+            raise ValueError("square/straight_edges and single_tab_shape are mutually exclusive")
         self.rows = rows
         self.processed_dir = Path(processed_dir)
         self.seed_offset = seed_offset
         self.square = square
         self.random_grid = random_grid
+        self.straight_edges = straight_edges
+        self.single_tab_shape = single_tab_shape
 
     def __len__(self) -> int:
         return len(self.rows)
@@ -87,7 +94,8 @@ class PuzzleDataset(Dataset):
             crop, rows, cols = random_grid(self.load_image(index), np.random.default_rng([seed, 1]))
         else:
             crop, rows, cols = fixed_grid_crop(self.load_image(index))
-        return cut(crop, seed, rows, cols, square=self.square)
+        return cut(crop, seed, rows, cols, square=self.square, straight_edges=self.straight_edges,
+                   single_tab_shape=self.single_tab_shape)
 
 
 class PairDataset(Dataset):
@@ -114,8 +122,9 @@ class PairDataset(Dataset):
         augment: bool = True,
         processed_dir: Path = PROCESSED_DIR,
         seed: int = 0,
+        *, single_tab_shape: bool = False,
     ):
-        self.puzzles = PuzzleDataset(rows, processed_dir)
+        self.puzzles = PuzzleDataset(rows, processed_dir, single_tab_shape=single_tab_shape)
         self.pairs_per_puzzle = pairs_per_puzzle
         self.augment = augment
         self.seed = seed
